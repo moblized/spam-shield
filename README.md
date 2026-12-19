@@ -28,6 +28,8 @@ Each rule can be set to **Off**, **Silence** (rings quietly, still shows on scre
 
 Your contacts and the allow list always ring.
 
+While a silenced call rings, a pop-up shows what kind of call it is and why (for example *Neighbor spoofing · (212) 555-1234*), with **Block** and **Not spam** buttons. It makes no sound. Turn it off or preview it in Settings → *Warn while a silenced call rings*.
+
 ## How it works
 
 - Android's `CallScreeningService` hands the app every incoming call from a number that isn't in your contacts. No dialer replacement and no call-log permission needed.

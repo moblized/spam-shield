@@ -21,6 +21,7 @@ import app.spamshield.data.ListEntry
 import app.spamshield.data.ListKind
 import app.spamshield.data.LoggedCall
 import app.spamshield.data.ThemeMode
+import app.spamshield.notify.Notifier
 import app.spamshield.work.FtcSyncWorker
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -133,6 +134,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCommunityMinVotes(value: Int) = launch { store.setCommunityMinVotes(value) }
     fun setCommunityToken(value: String) = launch { store.setCommunityToken(value) }
     fun setNotifyOnBlock(value: Boolean) = launch { store.setNotifyOnBlock(value) }
+    fun setWarnWhileRinging(value: Boolean) = launch { store.setWarnWhileRinging(value) }
+    fun showSampleWarning() = Notifier.sampleWarning(app)
     fun setLogAllowed(value: Boolean) = launch { store.setLogAllowed(value) }
     fun setTheme(value: ThemeMode) = launch { store.setTheme(value) }
 
