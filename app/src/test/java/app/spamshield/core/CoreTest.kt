@@ -239,3 +239,29 @@ class RulesEngineTest {
         assertEquals(Action.OFF, evaluate(null, sources, config).action)
     }
 }
+
+class RingWarningTest {
+    @Test
+    fun silencedCallGetsCategoryNumberAndReason() {
+        val w = RingWarning.of("2125551234", Verdict(Action.SILENCE, Rule.NEIGHBOR, "Looks like your number (212-555-…)"))!!
+        assertEquals("Neighbor spoofing · (212) 555-1234", w.title)
+        assertEquals("Ringing silently · Looks like your number (212-555-…)", w.text)
+    }
+
+    @Test
+    fun hiddenCallerTitleHasNoNumber() {
+        val w = RingWarning.of(null, Verdict(Action.SILENCE, Rule.HIDDEN, "Private or hidden number"))!!
+        assertEquals("Hidden caller", w.title)
+    }
+
+    @Test
+    fun onlySilencedCallsGetAWarning() {
+        assertNull(RingWarning.of("2125551234", Verdict(Action.BLOCK, Rule.FTC, "Reported to the FTC 3 times")))
+        assertNull(RingWarning.of("2125551234", Verdict(Action.OFF, null, "No spam signals found")))
+    }
+
+    @Test
+    fun everyRuleHasACategory() {
+        Rule.entries.forEach { assertTrue(it.name, it.category.isNotBlank()) }
+    }
+}

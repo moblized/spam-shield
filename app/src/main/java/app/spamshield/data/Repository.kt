@@ -25,9 +25,15 @@ class Repository(
         return RulesEngine(Sources(s)).evaluate(call, s.engineConfig(), useNetwork)
     }
 
-    /** Logs a screened call and, if it was blocked, posts a notification. */
+    /**
+     * Logs a screened call. A silenced call gets a pop-up warning while it rings
+     * (posted first, so it shows up right away); a blocked call gets a quiet note.
+     */
     suspend fun record(call: IncomingCall, verdict: Verdict) {
         val s = settings.current()
+        if (verdict.action == Action.SILENCE && s.warnWhileRinging) {
+            Notifier.ringing(context, call.number, verdict)
+        }
         if (verdict.action == Action.OFF && !s.logAllowed) return
         db.callLog().insert(
             LoggedCall(

@@ -11,6 +11,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -60,6 +61,19 @@ fun SettingsScreen(vm: MainViewModel) {
                         settings.notifyOnBlock,
                         vm::setNotifyOnBlock,
                     )
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SwitchRow(
+                        "Warn while a silenced call rings",
+                        "Pops up who's calling and why, with Block and Not spam buttons. It makes no sound.",
+                        settings.warnWhileRinging,
+                        vm::setWarnWhileRinging,
+                    )
+                    if (settings.warnWhileRinging) {
+                        TextButton(
+                            onClick = vm::showSampleWarning,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        ) { Text("Show a sample warning") }
+                    }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     SwitchRow(
                         "Show calls that rang in the log",

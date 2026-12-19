@@ -88,7 +88,7 @@ fun HomeScreen(
     ) {
         item { ScreenTitle("Spam Shield") }
         item { ProtectionCard(roleHeld, roleRequested, onEnableProtection, onOpenDefaultApps) }
-        if (roleHeld && settings.notifyOnBlock && !notificationsAllowed) {
+        if (roleHeld && (settings.notifyOnBlock || settings.warnWhileRinging) && !notificationsAllowed) {
             item { NotificationCard(onRequestNotifications) }
         }
         item { StatsRow(blocked, silenced, ftcNumbers) }
@@ -178,7 +178,7 @@ private fun NotificationCard(onRequest: () -> Unit) {
             Icon(Icons.Filled.Notifications, contentDescription = null)
             Spacer(Modifier.width(12.dp))
             Text(
-                "Allow notifications to see when a call is blocked.",
+                "Allow notifications to see blocked calls and spam warnings.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )

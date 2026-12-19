@@ -33,6 +33,7 @@ data class AppSettings(
     val communityMinVotes: Int = 3,
     val communityToken: String = "",
     val notifyOnBlock: Boolean = true,
+    val warnWhileRinging: Boolean = true,
     val logAllowed: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val ftcUpdatedAt: Long = 0L,
@@ -66,6 +67,7 @@ class SettingsStore(context: Context) {
     suspend fun setCommunityMinVotes(value: Int) = store.edit { it[COMMUNITY_MIN_VOTES] = value }
     suspend fun setCommunityToken(value: String) = store.edit { it[COMMUNITY_TOKEN] = value.trim() }
     suspend fun setNotifyOnBlock(value: Boolean) = store.edit { it[NOTIFY_ON_BLOCK] = value }
+    suspend fun setWarnWhileRinging(value: Boolean) = store.edit { it[WARN_WHILE_RINGING] = value }
     suspend fun setLogAllowed(value: Boolean) = store.edit { it[LOG_ALLOWED] = value }
     suspend fun setTheme(value: ThemeMode) = store.edit { it[THEME] = value.name }
 
@@ -86,6 +88,7 @@ class SettingsStore(context: Context) {
         communityMinVotes = p[COMMUNITY_MIN_VOTES] ?: 3,
         communityToken = p[COMMUNITY_TOKEN] ?: "",
         notifyOnBlock = p[NOTIFY_ON_BLOCK] ?: true,
+        warnWhileRinging = p[WARN_WHILE_RINGING] ?: true,
         logAllowed = p[LOG_ALLOWED] ?: true,
         theme = p[THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
         ftcUpdatedAt = p[FTC_UPDATED_AT] ?: 0L,
@@ -102,6 +105,7 @@ class SettingsStore(context: Context) {
         val COMMUNITY_MIN_VOTES = intPreferencesKey("community_min_votes")
         val COMMUNITY_TOKEN = stringPreferencesKey("community_token")
         val NOTIFY_ON_BLOCK = booleanPreferencesKey("notify_on_block")
+        val WARN_WHILE_RINGING = booleanPreferencesKey("warn_while_ringing")
         val LOG_ALLOWED = booleanPreferencesKey("log_allowed")
         val THEME = stringPreferencesKey("theme")
         val FTC_UPDATED_AT = longPreferencesKey("ftc_updated_at")

@@ -5,52 +5,64 @@ enum class Action { OFF, SILENCE, BLOCK }
 
 enum class NeighborMode { SAME_PREFIX, SAME_AREA_CODE }
 
-/** Display order is the order the rules appear on the Rules tab. */
-enum class Rule(val title: String, val description: String, val defaultAction: Action) {
+/**
+ * Display order is the order the rules appear on the Rules tab.
+ * [category] is the short label shown on the warning while a silenced call rings.
+ */
+enum class Rule(val title: String, val description: String, val defaultAction: Action, val category: String) {
     BLOCK_LIST(
         "Your block list",
         "Numbers and patterns you add on the Lists tab.",
         Action.BLOCK,
+        "On your block list",
     ),
     FTC(
         "Reported to the FTC",
         "Numbers people have reported to the FTC's Do Not Call registry. The reports download to your phone daily, so checking a call never sends the number anywhere.",
         Action.BLOCK,
+        "Reported spam",
     ),
     SPOOFED(
         "Failed caller ID check",
         "Your carrier flagged the caller ID as fake (STIR/SHAKEN verification failed).",
         Action.BLOCK,
+        "Fake caller ID",
     ),
     NEIGHBOR(
         "Neighbor spoofing",
         "Calls faking a number that looks like yours, a common trick to get you to pick up.",
         Action.SILENCE,
+        "Neighbor spoofing",
     ),
     ONE_RING(
         "One-ring scam area codes",
         "Caribbean area codes like 876 and 809 that scammers use to get you to call back at international rates.",
         Action.SILENCE,
+        "One-ring scam",
     ),
     HIDDEN(
         "Private or hidden numbers",
         "Callers who hide their caller ID.",
         Action.SILENCE,
+        "Hidden caller",
     ),
     INTERNATIONAL(
         "International calls",
         "Calls from outside the US and Canada.",
         Action.OFF,
+        "International call",
     ),
     COMMUNITY(
         "PhoneBlock community reports",
         "Looks up unknown callers in PhoneBlock's community spam database. It mostly covers European numbers.",
         Action.OFF,
+        "Reported spam",
     ),
     UNKNOWN(
         "Everyone not in your contacts",
         "Strictest setting: only your contacts and allow list ring normally.",
         Action.OFF,
+        "Unknown caller",
     ),
 }
 

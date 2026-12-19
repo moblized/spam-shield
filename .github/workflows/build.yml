@@ -3,13 +3,15 @@ name: Build APK
 on:
   push:
     branches: [main]
+  # Pull requests get a test build and a downloadable APK, but no release.
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: build-apk
+  group: build-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -47,6 +49,7 @@ jobs:
           path: SpamShield.apk
 
       - name: Publish release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
