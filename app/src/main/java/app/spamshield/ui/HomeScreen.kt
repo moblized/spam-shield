@@ -3,6 +3,7 @@
 package app.spamshield.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,11 +27,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -45,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -54,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -63,6 +69,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.spamshield.core.Action
 import app.spamshield.core.PhoneNumbers
 import app.spamshield.data.LoggedCall
+import app.spamshield.tile.PauseText
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -80,6 +88,13 @@ fun HomeScreen(
     val silenced by vm.silencedThisWeek.collectAsStateWithLifecycle()
     val ftcNumbers by vm.ftcNumbers.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<LoggedCall?>(null) }
+    // Ticks so a pause that runs out while the app is open switches back to "on".
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(15_000)
+            value = System.currentTimeMillis()
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -87,7 +102,17 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { ScreenTitle("Spam Shield") }
-        item { ProtectionCard(roleHeld, roleRequested, onEnableProtection, onOpenDefaultApps) }
+        item {
+            ProtectionCard(
+                on = roleHeld,
+                requested = roleRequested,
+                pausedUntil = settings.pausedUntil.takeIf { it > now },
+                onEnable = onEnableProtection,
+                onOpenDefaultApps = onOpenDefaultApps,
+                onPause = vm::pauseFor,
+                onResume = vm::resume,
+            )
+        }
         if (roleHeld && (settings.notifyOnBlock || settings.warnWhileRinging) && !notificationsAllowed) {
             item { NotificationCard(onRequestNotifications) }
         }
@@ -124,36 +149,85 @@ fun HomeScreen(
 private fun ProtectionCard(
     on: Boolean,
     requested: Boolean,
+    pausedUntil: Long?,
     onEnable: () -> Unit,
     onOpenDefaultApps: () -> Unit,
+    onPause: (minutes: Int) -> Unit,
+    onResume: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val paused = on && pausedUntil != null
+    var pauseMenu by remember { mutableStateOf(false) }
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (on) c.primaryContainer else c.errorContainer,
-            contentColor = if (on) c.onPrimaryContainer else c.onErrorContainer,
+            containerColor = when {
+                paused -> c.tertiaryContainer
+                on -> c.primaryContainer
+                else -> c.errorContainer
+            },
+            contentColor = when {
+                paused -> c.onTertiaryContainer
+                on -> c.onPrimaryContainer
+                else -> c.onErrorContainer
+            },
         ),
         shape = RoundedCornerShape(24.dp),
     ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.Top) {
             Icon(
-                if (on) Icons.Filled.Shield else Icons.Filled.Warning,
+                when {
+                    paused -> Icons.Filled.PauseCircle
+                    on -> Icons.Filled.Shield
+                    else -> Icons.Filled.Warning
+                },
                 contentDescription = null,
                 modifier = Modifier.size(36.dp),
             )
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (on) "Protection is on" else "Protection is off",
+                    when {
+                        paused -> "Protection is paused"
+                        on -> "Protection is on"
+                        else -> "Protection is off"
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    if (on) "Calls from numbers outside your contacts are checked before your phone rings."
-                    else "Set Spam Shield as your caller ID & spam app so it can screen calls.",
+                    when {
+                        paused -> "Until ${PauseText.time(context, pausedUntil!!)}. Every call rings except numbers on your block list."
+                        on -> "Calls from numbers outside your contacts are checked before your phone rings."
+                        else -> "Set Spam Shield as your caller ID & spam app so it can screen calls."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (paused) {
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onResume) { Text("Resume now") }
+                } else if (on) {
+                    Spacer(Modifier.height(8.dp))
+                    Box {
+                        TextButton(onClick = { pauseMenu = true }) {
+                            Icon(Icons.Filled.PauseCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Pause")
+                        }
+                        DropdownMenu(expanded = pauseMenu, onDismissRequest = { pauseMenu = false }) {
+                            listOf(15 to "For 15 minutes", 60 to "For 1 hour", 180 to "For 3 hours").forEach { (minutes, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        pauseMenu = false
+                                        onPause(minutes)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
                 if (!on) {
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = onEnable) { Text("Turn on") }

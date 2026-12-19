@@ -129,6 +129,9 @@ interface CallLogDao {
     @Query("SELECT * FROM call_log ORDER BY timestamp DESC LIMIT 200")
     fun observeRecent(): Flow<List<LoggedCall>>
 
+    @Query("SELECT MAX(timestamp) FROM call_log WHERE number = :number")
+    suspend fun lastCallAt(number: String): Long?
+
     @Query("SELECT COUNT(*) FROM call_log WHERE action = :action AND timestamp >= :since")
     fun observeCount(action: String, since: Long): Flow<Int>
 

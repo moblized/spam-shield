@@ -114,6 +114,8 @@ class RulesEngineTest {
         val block: List<String> = emptyList(),
         val ftc: Map<String, Int> = emptyMap(),
         val community: Map<String, Int> = emptyMap(),
+        val lastCall: Map<String, Long> = emptyMap(),
+        val called: Set<String> = emptySet(),
     ) : NumberSources {
         var communityCalls = 0
         override suspend fun allowListMatch(number: String) =
@@ -126,6 +128,108 @@ class RulesEngineTest {
             communityCalls++
             return community[number]?.let { CommunityHit(it, "E_ADVERTISING", null) }
         }
+        override suspend fun lastCallAt(number: String) = lastCall[number]
+        override suspend fun calledRecently(number: String) = number in called
+    }
+
+    /** 11:30 PM UTC on a Saturday. */
+    private val lateNight = java.time.Instant.parse("2026-12-19T23:30:00Z").toEpochMilli()
+    private val noon = java.time.Instant.parse("2026-12-19T12:00:00Z").toEpochMilli()
+
+    private fun evaluateAt(
+        now: Long,
+        number: String?,
+        sources: FakeSources = FakeSources(),
+        config: EngineConfig = EngineConfig(),
+    ) = runBlocking {
+        RulesEngine(sources).evaluate(IncomingCall(number, number == null), config, now = now, zone = java.time.ZoneOffset.UTC)
+    }
+
+    @Test
+    fun quietHoursCanCrossMidnight() {
+        assertTrue(QuietHours.contains(22 * 60, 7 * 60, 23 * 60))
+        assertTrue(QuietHours.contains(22 * 60, 7 * 60, 6 * 60 + 59))
+        assertFalse(QuietHours.contains(22 * 60, 7 * 60, 7 * 60))
+        assertFalse(QuietHours.contains(22 * 60, 7 * 60, 12 * 60))
+        assertTrue(QuietHours.contains(9 * 60, 17 * 60, 10 * 60))
+        assertFalse(QuietHours.contains(10 * 60, 10 * 60, 10 * 60))
+    }
+
+    @Test
+    fun quietHoursSilenceUnknownCallersOnlyDuringTheWindow() {
+        val config = EngineConfig(actions = mapOf(Rule.QUIET_HOURS to Action.SILENCE))
+        val night = evaluateAt(lateNight, "2125551234", config = config)
+        assertEquals(Action.SILENCE, night.action)
+        assertEquals(Rule.QUIET_HOURS, night.rule)
+        assertEquals(Action.OFF, evaluateAt(noon, "2125551234", config = config).action)
+    }
+
+    @Test
+    fun quietHoursCoverHiddenCallers() {
+        val config = EngineConfig(actions = mapOf(Rule.HIDDEN to Action.OFF, Rule.QUIET_HOURS to Action.BLOCK))
+        val v = evaluateAt(lateNight, null, config = config)
+        assertEquals(Action.BLOCK, v.action)
+        assertEquals(Rule.QUIET_HOURS, v.rule)
+        assertEquals(Action.OFF, evaluateAt(noon, null, config = config).action)
+    }
+
+    @Test
+    fun pauseLetsEverythingRingExceptYourBlockList() {
+        val config = EngineConfig(pausedUntil = noon + 60 * 60_000L)
+        val sources = FakeSources(ftc = mapOf("2125551234" to 9), block = listOf("3105550000"))
+        assertEquals("Protection is paused", evaluateAt(noon, "2125551234", sources, config).reason)
+        assertEquals(Action.OFF, evaluateAt(noon, "2125551234", sources, config).action)
+        assertEquals(Action.OFF, evaluateAt(noon, null, sources, config).action)
+        assertEquals(Action.BLOCK, evaluateAt(noon, "3105550000", sources, config).action)
+        // Once the pause runs out, the FTC rule is back.
+        assertEquals(Action.BLOCK, evaluateAt(noon + 2 * 60 * 60_000L, "2125551234", sources, config).action)
+    }
+
+    @Test
+    fun repeatCallerRingsTheSecondTime() {
+        val config = EngineConfig(repeatWindowMinutes = 5)
+        val sources = FakeSources(lastCall = mapOf("8765551234" to noon - 2 * 60_000L))
+        val v = evaluateAt(noon, "8765551234", sources, config)
+        assertEquals(Action.OFF, v.action)
+        assertEquals("Called again within 5 minutes, so it rang through", v.reason)
+    }
+
+    @Test
+    fun repeatCallerNeedsTheRightGap() {
+        val config = EngineConfig(repeatWindowMinutes = 5)
+        val instantRedial = FakeSources(lastCall = mapOf("8765551234" to noon - 3_000L))
+        assertEquals(Action.SILENCE, evaluateAt(noon, "8765551234", instantRedial, config).action)
+        val tooLate = FakeSources(lastCall = mapOf("8765551234" to noon - 10 * 60_000L))
+        assertEquals(Action.SILENCE, evaluateAt(noon, "8765551234", tooLate, config).action)
+        val off = FakeSources(lastCall = mapOf("8765551234" to noon - 2 * 60_000L))
+        assertEquals(Action.SILENCE, evaluateAt(noon, "8765551234", off, EngineConfig()).action)
+    }
+
+    @Test
+    fun repeatCallerCantBeatStrongSignals() {
+        val config = EngineConfig(repeatWindowMinutes = 5)
+        val sources = FakeSources(
+            ftc = mapOf("2125551234" to 4),
+            block = listOf("3105550000"),
+            lastCall = mapOf("2125551234" to noon - 60_000L, "3105550000" to noon - 60_000L),
+        )
+        assertEquals(Action.BLOCK, evaluateAt(noon, "2125551234", sources, config).action)
+        assertEquals(Action.BLOCK, evaluateAt(noon, "3105550000", sources, config).action)
+    }
+
+    @Test
+    fun numbersYouCalledRingUnlessBlocked() {
+        val config = EngineConfig(allowCalledNumbers = true)
+        val sources = FakeSources(
+            ftc = mapOf("2125551234" to 4),
+            block = listOf("3105550000"),
+            called = setOf("2125551234", "3105550000"),
+        )
+        val v = evaluateAt(noon, "2125551234", sources, config)
+        assertEquals(Action.OFF, v.action)
+        assertEquals("You called this number recently", v.reason)
+        assertEquals(Action.BLOCK, evaluateAt(noon, "3105550000", sources, config).action)
+        assertEquals(Action.BLOCK, evaluateAt(noon, "2125551234", sources, EngineConfig()).action)
     }
 
     private fun evaluate(
