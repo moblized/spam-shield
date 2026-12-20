@@ -21,7 +21,9 @@ import app.spamshield.data.ListEntry
 import app.spamshield.data.ListKind
 import app.spamshield.data.LoggedCall
 import app.spamshield.data.ThemeMode
+import app.spamshield.data.hasCallLogAccess
 import app.spamshield.notify.Notifier
+import app.spamshield.tile.PauseTileService
 import app.spamshield.work.FtcSyncWorker
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +83,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _notificationsAllowed = MutableStateFlow(true)
     val notificationsAllowed: StateFlow<Boolean> = _notificationsAllowed.asStateFlow()
 
+    private val _callLogAllowed = MutableStateFlow(false)
+    val callLogAllowed: StateFlow<Boolean> = _callLogAllowed.asStateFlow()
+
     private val _checkResult = MutableStateFlow<CheckResult?>(null)
     val checkResult: StateFlow<CheckResult?> = _checkResult.asStateFlow()
 
@@ -100,6 +105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _notificationsAllowed.value = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
+        _callLogAllowed.value = hasCallLogAccess(app)
     }
 
     fun check(raw: String) {
@@ -136,6 +142,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setNotifyOnBlock(value: Boolean) = launch { store.setNotifyOnBlock(value) }
     fun setWarnWhileRinging(value: Boolean) = launch { store.setWarnWhileRinging(value) }
     fun showSampleWarning() = Notifier.sampleWarning(app)
+
+    fun pauseFor(minutes: Int) = launch {
+        store.setPausedUntil(System.currentTimeMillis() + minutes * 60_000L)
+        PauseTileService.requestUpdate(app)
+    }
+    fun resume() = launch {
+        store.setPausedUntil(0L)
+        PauseTileService.requestUpdate(app)
+    }
+    fun setRepeatCallers(value: Boolean) = launch { store.setRepeatCallers(value) }
+    fun setRepeatMinutes(value: Int) = launch { store.setRepeatMinutes(value) }
+    fun setAllowCalledNumbers(value: Boolean) = launch { store.setAllowCalledNumbers(value) }
+    fun setQuietHours(start: Int, end: Int) = launch { store.setQuietHours(start, end) }
     fun setLogAllowed(value: Boolean) = launch { store.setLogAllowed(value) }
     fun setTheme(value: ThemeMode) = launch { store.setTheme(value) }
 

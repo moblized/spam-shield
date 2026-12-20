@@ -1,6 +1,11 @@
 package app.spamshield.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.CallLog
+import androidx.core.content.ContextCompat
+import app.spamshield.core.CALLED_NUMBER_DAYS
 import app.spamshield.core.Action
 import app.spamshield.core.CommunityHit
 import app.spamshield.core.FtcHit
@@ -13,6 +18,9 @@ import app.spamshield.core.RulesEngine
 import app.spamshield.core.Verdict
 import app.spamshield.notify.Notifier
 import kotlinx.coroutines.withTimeoutOrNull
+
+fun hasCallLogAccess(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
 
 class Repository(
     private val context: Context,
@@ -92,6 +100,29 @@ class Repository(
 
         override suspend fun communityLookup(number: String): CommunityHit? = withTimeoutOrNull(2_500) {
             runCatching { PhoneBlockClient.lookup(number, s.communityToken) }.getOrNull()
+        }
+
+        override suspend fun lastCallAt(number: String): Long? = db.callLog().lastCallAt(number)
+
+        /** Reads outgoing calls from the phone's call log. Numbers are stored in all sorts of formats, so each is normalized. */
+        override suspend fun calledRecently(number: String): Boolean {
+            if (!hasCallLogAccess(context)) return false
+            val since = System.currentTimeMillis() - CALLED_NUMBER_DAYS * 24L * 60 * 60 * 1000
+            return runCatching {
+                context.contentResolver.query(
+                    CallLog.Calls.CONTENT_URI,
+                    arrayOf(CallLog.Calls.NUMBER),
+                    "${CallLog.Calls.TYPE} = ? AND ${CallLog.Calls.DATE} >= ?",
+                    arrayOf(CallLog.Calls.OUTGOING_TYPE.toString(), since.toString()),
+                    null,
+                )?.use { cursor ->
+                    var found = false
+                    while (!found && cursor.moveToNext()) {
+                        found = PhoneNumbers.normalize(cursor.getString(0)) == number
+                    }
+                    found
+                } ?: false
+            }.getOrDefault(false)
         }
     }
 }

@@ -34,6 +34,12 @@ data class AppSettings(
     val communityToken: String = "",
     val notifyOnBlock: Boolean = true,
     val warnWhileRinging: Boolean = true,
+    val pausedUntil: Long = 0L,
+    val repeatCallers: Boolean = true,
+    val repeatMinutes: Int = 5,
+    val allowCalledNumbers: Boolean = false,
+    val quietStart: Int = 22 * 60,
+    val quietEnd: Int = 7 * 60,
     val logAllowed: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val ftcUpdatedAt: Long = 0L,
@@ -47,7 +53,14 @@ data class AppSettings(
         neighborMode = neighborMode,
         ftcMinReports = ftcMinReports,
         communityMinVotes = communityMinVotes,
+        pausedUntil = pausedUntil,
+        repeatWindowMinutes = if (repeatCallers) repeatMinutes else 0,
+        allowCalledNumbers = allowCalledNumbers,
+        quietStart = quietStart,
+        quietEnd = quietEnd,
     )
+
+    fun isPaused(now: Long = System.currentTimeMillis()) = now < pausedUntil
 }
 
 class SettingsStore(context: Context) {
@@ -68,6 +81,14 @@ class SettingsStore(context: Context) {
     suspend fun setCommunityToken(value: String) = store.edit { it[COMMUNITY_TOKEN] = value.trim() }
     suspend fun setNotifyOnBlock(value: Boolean) = store.edit { it[NOTIFY_ON_BLOCK] = value }
     suspend fun setWarnWhileRinging(value: Boolean) = store.edit { it[WARN_WHILE_RINGING] = value }
+    suspend fun setPausedUntil(value: Long) = store.edit { it[PAUSED_UNTIL] = value }
+    suspend fun setRepeatCallers(value: Boolean) = store.edit { it[REPEAT_CALLERS] = value }
+    suspend fun setRepeatMinutes(value: Int) = store.edit { it[REPEAT_MINUTES] = value }
+    suspend fun setAllowCalledNumbers(value: Boolean) = store.edit { it[ALLOW_CALLED] = value }
+    suspend fun setQuietHours(start: Int, end: Int) = store.edit {
+        it[QUIET_START] = start
+        it[QUIET_END] = end
+    }
     suspend fun setLogAllowed(value: Boolean) = store.edit { it[LOG_ALLOWED] = value }
     suspend fun setTheme(value: ThemeMode) = store.edit { it[THEME] = value.name }
 
@@ -89,6 +110,12 @@ class SettingsStore(context: Context) {
         communityToken = p[COMMUNITY_TOKEN] ?: "",
         notifyOnBlock = p[NOTIFY_ON_BLOCK] ?: true,
         warnWhileRinging = p[WARN_WHILE_RINGING] ?: true,
+        pausedUntil = p[PAUSED_UNTIL] ?: 0L,
+        repeatCallers = p[REPEAT_CALLERS] ?: true,
+        repeatMinutes = p[REPEAT_MINUTES] ?: 5,
+        allowCalledNumbers = p[ALLOW_CALLED] ?: false,
+        quietStart = p[QUIET_START] ?: (22 * 60),
+        quietEnd = p[QUIET_END] ?: (7 * 60),
         logAllowed = p[LOG_ALLOWED] ?: true,
         theme = p[THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
         ftcUpdatedAt = p[FTC_UPDATED_AT] ?: 0L,
@@ -106,6 +133,12 @@ class SettingsStore(context: Context) {
         val COMMUNITY_TOKEN = stringPreferencesKey("community_token")
         val NOTIFY_ON_BLOCK = booleanPreferencesKey("notify_on_block")
         val WARN_WHILE_RINGING = booleanPreferencesKey("warn_while_ringing")
+        val PAUSED_UNTIL = longPreferencesKey("paused_until")
+        val REPEAT_CALLERS = booleanPreferencesKey("repeat_callers")
+        val REPEAT_MINUTES = intPreferencesKey("repeat_minutes")
+        val ALLOW_CALLED = booleanPreferencesKey("allow_called_numbers")
+        val QUIET_START = intPreferencesKey("quiet_start")
+        val QUIET_END = intPreferencesKey("quiet_end")
         val LOG_ALLOWED = booleanPreferencesKey("log_allowed")
         val THEME = stringPreferencesKey("theme")
         val FTC_UPDATED_AT = longPreferencesKey("ftc_updated_at")

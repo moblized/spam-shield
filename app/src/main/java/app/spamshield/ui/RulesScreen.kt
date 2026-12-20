@@ -2,7 +2,14 @@
 
 package app.spamshield.ui
 
+import android.Manifest
+import android.app.TimePickerDialog
+import android.content.Context
+import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,15 +39,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.spamshield.core.Action
+import app.spamshield.core.CALLED_NUMBER_DAYS
 import app.spamshield.core.NeighborMode
 import app.spamshield.core.PhoneNumbers
 import app.spamshield.core.Rule
 import app.spamshield.data.AppSettings
+import java.util.Calendar
 
 @Composable
 fun RulesScreen(vm: MainViewModel) {
@@ -63,11 +73,113 @@ fun RulesScreen(vm: MainViewModel) {
                     Rule.FTC -> FtcOptions(settings, vm)
                     Rule.NEIGHBOR -> NeighborOptions(settings, vm)
                     Rule.COMMUNITY -> CommunityOptions(settings, vm)
+                    Rule.QUIET_HOURS -> QuietHoursOptions(settings, vm)
                     else -> Unit
                 }
             }
         }
+        item { LetTheseRingCard(settings, vm) }
     }
+}
+
+/** Exceptions that win over the rules: repeat callers and numbers you've called. */
+@Composable
+private fun LetTheseRingCard(settings: AppSettings, vm: MainViewModel) {
+    val callLogAllowed by vm.callLogAllowed.collectAsStateWithLifecycle()
+    var denied by rememberSaveable { mutableStateOf(false) }
+    val askForCallLog = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        vm.refreshPermissions()
+        if (granted) vm.setAllowCalledNumbers(true) else denied = true
+    }
+
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                Text("Let these ring", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "These win over the rules above, so real people can still reach you.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            SwitchRow(
+                "Repeat callers",
+                "If a number calls again within ${settings.repeatMinutes} min, the second call rings normally. " +
+                    "Not for numbers on your block list, reported as spam, or with a failed caller ID check.",
+                settings.repeatCallers,
+                vm::setRepeatCallers,
+            )
+            if (settings.repeatCallers) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                    Stepper("Within (minutes)", settings.repeatMinutes, 1..15, vm::setRepeatMinutes)
+                }
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            SwitchRow(
+                "Numbers you've called",
+                "Numbers you dialed in the last $CALLED_NUMBER_DAYS days ring normally, unless they're on your block list. " +
+                    "Needs call log access; only outgoing calls are read, on this phone.",
+                settings.allowCalledNumbers && callLogAllowed,
+            ) { on ->
+                when {
+                    !on -> vm.setAllowCalledNumbers(false)
+                    callLogAllowed -> vm.setAllowCalledNumbers(true)
+                    else -> askForCallLog.launch(Manifest.permission.READ_CALL_LOG)
+                }
+            }
+            if (denied && !callLogAllowed) {
+                Text(
+                    "Call log access was turned down. You can allow it in Settings → Apps → Spam Shield → Permissions.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuietHoursOptions(settings: AppSettings, vm: MainViewModel) {
+    val context = LocalContext.current
+    fun pick(current: Int, onPicked: (Int) -> Unit) {
+        TimePickerDialog(
+            context,
+            { _, hour, minute -> onPicked(hour * 60 + minute) },
+            current / 60,
+            current % 60,
+            DateFormat.is24HourFormat(context),
+        ).show()
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = { pick(settings.quietStart) { vm.setQuietHours(it, settings.quietEnd) } },
+            modifier = Modifier.weight(1f),
+        ) { Text("From ${clock(context, settings.quietStart)}") }
+        OutlinedButton(
+            onClick = { pick(settings.quietEnd) { vm.setQuietHours(settings.quietStart, it) } },
+            modifier = Modifier.weight(1f),
+        ) { Text("To ${clock(context, settings.quietEnd)}") }
+    }
+    Text(
+        if (settings.quietStart == settings.quietEnd) {
+            "Pick two different times."
+        } else {
+            "Contacts, your allow list, repeat callers and numbers you've called still ring."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Minutes after midnight as "10:00 PM" or "22:00", following the phone's 12/24-hour setting. */
+private fun clock(context: Context, minutes: Int): String {
+    val time = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, minutes / 60)
+        set(Calendar.MINUTE, minutes % 60)
+    }
+    return DateFormat.getTimeFormat(context).format(time.time)
 }
 
 @Composable
@@ -81,7 +193,7 @@ private fun RuleCard(rule: Rule, action: Action, onAction: (Action) -> Unit, ext
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ActionSelector(action, onAction)
-            if (action != Action.OFF && rule in setOf(Rule.FTC, Rule.NEIGHBOR, Rule.COMMUNITY)) {
+            if (action != Action.OFF && rule in setOf(Rule.FTC, Rule.NEIGHBOR, Rule.COMMUNITY, Rule.QUIET_HOURS)) {
                 HorizontalDivider(Modifier.padding(vertical = 2.dp))
                 extras()
             }

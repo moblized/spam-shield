@@ -24,9 +24,15 @@ Each rule can be set to **Off**, **Silence** (rings quietly, still shows on scre
 | Private or hidden numbers | Silence |
 | International calls | Off |
 | PhoneBlock community reports (online lookup, mostly European numbers) | Off |
+| Quiet hours (everyone not in your contacts during the hours you set, 10 PM–7 AM to start) | Off |
 | Everyone not in your contacts | Off |
 
-Your contacts and the allow list always ring.
+Your contacts and the allow list always ring. So do these, unless you turn them off (Rules → *Let these ring*):
+
+- **Repeat callers** (on): a number that calls again within 5 minutes rings the second time, the way Do Not Disturb works. Numbers on your block list, reported as spam or with a failed caller ID check don't get this, and redials within 10 seconds don't count, since that's what robodialers do.
+- **Numbers you've called** (off until you allow call log access): anyone you dialed in the last 90 days. Only outgoing calls are read, on the phone.
+
+**Pause** protection for 15 minutes, an hour or 3 hours from the Home tab when you're expecting a call from an unknown number, or add the **Spam Shield** Quick Settings tile (tap to pause for an hour, tap again to resume). Your block list still works while paused.
 
 While a silenced call rings, a pop-up shows what kind of call it is and why (for example *Neighbor spoofing · (212) 555-1234*), with **Block** and **Not spam** buttons. It makes no sound. Turn it off or preview it in Settings → *Warn while a silenced call rings*.
 
